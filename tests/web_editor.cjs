@@ -6,10 +6,10 @@ const mime={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg"
 const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL(req.url,"http://localhost").pathname);const f=p===root?path.join(root,"index.html"):p;if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}res.setHeader("Content-Type",mime[path.extname(f)]||"application/octet-stream");fs.createReadStream(f).pipe(res)});
 (async()=>{
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
-  let browser;
+  let browser,page;
   try {
     browser=await driver.launch({headless:true});
-    const page=await browser.newPage({
+    page=await browser.newPage({
       viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true
     });
     page.setDefaultTimeout(10000);
@@ -18,7 +18,12 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     const preview=name=>page.screenshot({path:"test-output/"+engine+"-"+name+".png"});
     const find=(role,name,inElement=page)=>inElement.getByRole(role,{name,exact:true});
     const button=name=>find("button",name);
-    const tap=async name=>button(name).tap();
+    const tap=async name=>{
+      await button(name).tap();
+      if(["Edit","Range","Format","View","Slide","Text"].includes(name)){
+        await find("group",name+" tools").waitFor();
+      }
+    };
     const cell=ref=>find("textbox",ref);
     const dialog=page.getByRole("dialog");
     const action=async name=>find("button",name,dialog).tap();
@@ -43,7 +48,9 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     }
 
     await page.goto("http://127.0.0.1:"+server.address().port);
+    await page.locator("#count").filter({hasNotText:"Loading"}).waitFor();
     await tap("Datasheets");
+    await find("heading","Datasheets").waitFor();
     await open("fixture.xlsx");
     const b2=cell("B2");
     await b2.waitFor();
@@ -88,14 +95,14 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     assert.equal(await row2.getAttribute("aria-pressed"),"true");
     await checkRibbon();
     await preview("Header");
-    await tap("Rows");
+    await tap("Size & more");
     await action("Insert above");
     await dialog.waitFor({state:"hidden"});
     await page.locator('.office-editor:not([inert])').waitFor();
     assert.equal(await cell("B3").inputValue(),"Original");
     assert.equal(await cell("E4").inputValue(),"=B3");
     await row2.tap();
-    await tap("Rows");
+    await tap("Size & more");
     await action("Delete rows");
     await confirmDelete("Delete row");
     assert.equal(await b2.inputValue(),"Original");
@@ -105,18 +112,18 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     await page.locator('.office-editor:not([inert])').waitFor();
     assert.equal(await cell("D3").inputValue(),"⌖");
     await tap("Select column C");
-    await tap("Columns");
+    await tap("Size & more");
     await action("Delete columns");
     await confirmDelete("Delete column");
     assert.equal(await cell("C3").inputValue(),"⌖");
 
     await tap("Select column B");
-    await tap("Columns");
+    await tap("Size & more");
     await find("spinbutton","Column width").fill("155");
     await action("Apply size");
     assert(await b2.evaluate(e=>e.parentElement.getBoundingClientRect().width)>135);
     await row2.tap();
-    await tap("Rows");
+    await tap("Size & more");
     await find("spinbutton","Row height").fill("36");
     await action("Apply size");
     assert(await b2.evaluate(e=>e.parentElement.getBoundingClientRect().height)>30);
@@ -181,7 +188,7 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     assert.equal(await cell("A11").inputValue(),"");
     assert.equal(await cell("A12").inputValue(),"Keep row 12");
     await tap("Select");await tap("Select row 11");await tap("Select row 13");
-    await tap("Done");await tap("Rows");await action("Delete rows");await confirmDelete("Delete rows");
+    await tap("Done");await tap("More");await action("Delete rows");await confirmDelete("Delete rows");
     assert.equal(await cell("A11").inputValue(),"Keep row 12");
 
     await cell("J1").fill("Keep J");await cell("L1").fill("Keep L");
@@ -200,8 +207,24 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     await page.getByText("Saved in workspace",{exact:true}).waitFor();
     await exportFile("edited.xlsx");
 
+    // Repeating the deletion through a range keeps other rows intact.
+    await row2.tap();
+    await tap("Size & more");
+    await find("spinbutton","Number of rows").fill("2");
+    await action("Select range");
+    await tap("Delete rows");
+    await confirmDelete("Delete rows");
+    assert.equal(await cell("E3").inputValue(),"=SUM($A$9:A10)");
+    await tap("Undo deletion");
+    assert.equal(await b2.inputValue(),"Original");
+    // The filter header cannot be removed while its filter is active.
+    await tap("Select row 1");await tap("Delete row");await action("Delete row");
+    await dialog.getByRole("alert").filter({hasText:"filter headings"}).waitFor();
+    await action("Cancel");
+    assert.equal(await b2.inputValue(),"Original");
     await tap("‹ Library");
     await tap("Bubble Drawings");
+    await find("heading","Bubble Drawings").waitFor();
     await open("slides.pptx");
     await button("Text box").waitFor();
     await checkRibbon();
@@ -219,6 +242,12 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     await exportFile("edited.pptx");
     assert.deepEqual(errors,[]);
     console.log("Mobile browser editor tests passed");
+  } catch(e) {
+    if(page){
+      await page.screenshot({path:"test-output/"+engine+"-failure.png"});
+      console.error("Editor state", (await page.locator("body").innerText()).slice(0,500));
+    }
+    throw e;
   } finally {
     if(browser)await browser.close();
     server.close();

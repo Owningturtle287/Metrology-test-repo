@@ -10,3 +10,17 @@ Requires Python 3.12 with Tkinter. Run `python app.py`. Run storage tests with `
 
 ## File storage
 Files are copied into the application's local data directory when imported; originals are not changed. Moving files changes their location in the workspace. Project folders accept any regular file; PowerPoint and Excel libraries accept only the corresponding filename extensions. Files open in the associated desktop application. No files are uploaded to GitHub or a cloud service. Back up the workspace directory to preserve your files and metadata.
+
+## Editing on iPhone
+
+Open an Excel workbook from **Datasheets** or a PowerPoint file from **Bubble Drawings** in the web app.
+
+- **Delete a row or column** by tapping its number or letter, then the red delete button. Check the highlighted headers and the confirmation. Rows below move up and columns to the right move left.
+- **Delete several** by tapping **Select** and then each header. Tap a selected header again to remove it from the selection. The confirmation lists the exact rows or columns. **Undo** restores the last deletion until you edit again, save, or switch worksheets.
+- **Clear contents** under **Edit** removes values without moving cells. **Clear selection** only dismisses the selection.
+- **Range** handles selection and merging. **Format** contains borders and alignment. **View** contains zoom and worksheet paging.
+- In presentations, **Slide** contains navigation and object actions. Select a text box and use **Text** to align text or insert a metrology symbol.
+
+**Save** updates the workspace copy on this device. **Export** downloads a separate file. Excel recalculates formulas when you open the exported workbook. Protected sheets and some advanced workbook features, including linked tables, drawings and array formulas, can prevent structural edits.
+
+Run the coordinate tests with `node --test tests/web_shift.cjs`. The Pages workflow also runs the mobile editor tests in Chromium and WebKit, then checks the exported workbook and slide XML.

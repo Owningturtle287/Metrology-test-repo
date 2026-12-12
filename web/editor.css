@@ -137,3 +137,8 @@
  .office-ppt-layout {grid-template-columns:minmax(0,1fr) 42%}
  .office-slides {display:none}
 }
+.office-borders select {max-width:100%}
+.office-editor { -webkit-tap-highlight-color:transparent }
+.office-editor button:active:not(:disabled) {filter:brightness(.94)}
+.office-tools-tab[aria-pressed=true] {background:color-mix(in srgb,var(--office-tint) 48%,white)}
+.office-doc-hidden .toast {bottom:calc(50px + env(safe-area-inset-bottom));padding:8px 13px;font-size:13px}

@@ -74,7 +74,7 @@ class Session{
  else if(value!==""&&/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value)&&Number.isFinite(Number(value))&&!/^[-+]?0\d/.test(value)){insert(makeText(d,SS,"v",String(Number(value))))}
  else if(value!==""){c.setAttribute("t","inlineStr");const inline=create(d,SS,"is"),t=makeText(d,SS,"t",value.startsWith("'")?value.slice(1):value);t.setAttributeNS(XML,"xml:space","preserve");inline.append(t);insert(inline)}
  const dimension=first(d.documentElement,"dimension");if(dimension){const refs=attr(dimension,"ref").split(":");const a=parseRef(refs[0]),b=parseRef(refs[1]||refs[0]);if(a&&b){const minR=Math.min(a.r,pos.r),minC=Math.min(a.c,pos.c),maxR=Math.max(b.r,pos.r),maxC=Math.max(b.c,pos.c);dimension.setAttribute("ref",colName(minC)+(minR+1)+":"+colName(maxC)+(maxR+1))}}
- this.mark(this.sheet.path,d);this.recalculate();return true}
+ this.mark(this.sheet.path,d);this.recalculate();if(ref===this.selected)this.updateTools();return true}
  recalculate(){let calc=first(this.book.documentElement,"calcPr");if(!calc){calc=create(this.book,SS,"calcPr");const after=Array.from(this.book.documentElement.children).find(x=>["oleSize","customWorkbookViews","pivotCaches","smartTagPr","smartTagTypes","webPublishing","fileRecoveryPr","webPublishObjects","extLst"].includes(x.localName));this.book.documentElement.insertBefore(calc,after||null)}calc.setAttribute("fullCalcOnLoad","1");calc.setAttribute("forceFullCalc","1");this.mark(this.bookPath,this.book)}
  updateCell(ref){const input=this.cellInputs?.get(ref);if(input)input.value=this.readCell(ref).value}
  pointString(p){return colName(p.c)+(p.r+1)}
@@ -85,7 +85,7 @@ class Session{
   this.status(this.sheet.name+" · "+ref,data.locked?"Read only":"Values / formulas");
   this.paintMulti();
  }
- page(r,c){this.flush();this.rowStart=Math.max(0,Math.min(1048576-this.visibleRows(),this.rowStart+r));this.colStart=Math.max(0,Math.min(16384-this.visibleCols(),this.colStart+c));if(!this.multiMode&&!this.multiCells.size&&!this.headerSelection?.indices){this.range=null;this.headerSelection=null;this.selected=colName(this.colStart)+(this.rowStart+1)}this.renderSheet()}
+ page(r,c){this.flush();this.rowStart=Math.max(0,Math.min(1048576-this.visibleRows(),this.rowStart+r));this.colStart=Math.max(0,Math.min(16384-this.visibleCols(),this.colStart+c));if(!this.multiMode&&!this.multiCells.size&&!this.headerSelection?.indices){this.rangeAnchor=null;this.range=null;this.headerSelection=null;this.selected=colName(this.colStart)+(this.rowStart+1)}this.renderSheet()}
 
 
  toggleHeader(axis,index){const old=this.headerSelection,indices=old?.axis===axis&&old.indices?new Set(old.indices):new Set();if(indices.has(index))indices.delete(index);else indices.add(index);this.multiCells.clear();this.range=null;this.headerSelection=indices.size?{axis,indices,lo:Math.min(...indices),hi:Math.max(...indices),anchor:index}:null;this.selected=axis==="r"?colName(this.colStart)+(index+1):colName(index)+(this.rowStart+1);this.showTools("Edit");this.selectCell(this.selected,true)}
@@ -174,7 +174,7 @@ class Session{
     if(lo+n>(row?1048576:16384)){error.textContent="This range extends beyond the sheet.";return}
     close();this.headerRange(axis,lo);this.headerRange(axis,lo+n-1,true);
    }));
-  }else dialog.append(el("p","dialog-description","Insert and resize need a continuous selection. Deleting will keep the gaps between your selected "+noun+"s."));
+  }else dialog.append(el("p","dialog-description","Insert and resize need a continuous selection. Only the selected "+noun+"s will be deleted."));
   actions.append(btn("Delete "+noun+"s","button danger",()=>{
    const n=number();if(!n)return;
    if(contiguous&&lo+n>(row?1048576:16384)){error.textContent="This range extends beyond the sheet.";return}
@@ -399,7 +399,7 @@ class Session{
   const focus=parseRef(this.selected);
   focus[axis]=runs[0].start;
   this.selected=this.pointString(focus);
-  this.revealSelection();
+  this.revealSelection(axis);
   this.undoDelete=snapshot;
   this.undoButton.hidden=!snapshot;
   const count=runs.reduce((sum,run)=>sum+run.count,0);
@@ -443,13 +443,17 @@ class Session{
   this.sheetScroll.scrollTop=state.top;this.sheetScroll.scrollLeft=state.left;
   notice("Deletion undone");
  }
- revealSelection(){
+ revealSelection(axis=null){
   const p=parseRef(this.selected);
   if(p.r<this.rowStart||p.r>=this.rowStart+this.visibleRows())this.rowStart=p.r;
   if(p.c<this.colStart||p.c>=this.colStart+this.visibleCols())this.colStart=p.c;
+  const {scrollLeft,scrollTop}=this.sheetScroll;
   this.keepScroll=true;
   try{this.renderSheet()}finally{this.keepScroll=false}
   this.cellInputs.get(this.selected)?.parentElement.scrollIntoView({block:"nearest",inline:"nearest"});
+  // Editing a row must not jump back to column A (or vice versa).
+  if(axis==="r")this.sheetScroll.scrollLeft=scrollLeft;
+  if(axis==="c")this.sheetScroll.scrollTop=scrollTop;
  }
 
 
@@ -699,7 +703,7 @@ class Session{
    this.selectionCount.textContent=count===1?(row?"Row ":"Column ")+label(h.lo):count+" "+plural+" selected";
    const before=this.tool(row?"Insert above":"Insert left",row?"above":"before",()=>this.insertAxis(h.axis,h.lo,count));
    const after=this.tool(row?"Insert below":"Insert right",row?"below":"after",()=>this.insertAxis(h.axis,h.hi+1,count));
-   const more=this.tool(row?"Rows":"Columns",row?"rows":"columns",()=>this.headerMenu(h.axis));
+   const more=this.tool(count===h.hi-h.lo+1?"Size & more":"More",row?"rows":"columns",()=>this.headerMenu(h.axis));
    const remove=this.tool("Delete "+plural,"trash",()=>this.deleteSelected(h.axis));
    before.disabled=after.disabled=protectedSheet||count!==h.hi-h.lo+1||count>500;
    remove.disabled=more.disabled=protectedSheet;
