@@ -74,6 +74,7 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeU
     await original.waitFor();
     assert.equal(await original.evaluate(async img=>{await img.decode();return img.naturalWidth}),1300);
     await action("Done");
+    await dialog.waitFor({state:"hidden"});
     await tap("Open "+projectFiles[0]);
     await page.locator(".office-slide img").waitFor();
     const labels=page.locator(".office-slide .office-shape span");
@@ -441,7 +442,8 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeU
   } catch(e) {
     if(page){
       await page.screenshot({path:"test-output/"+engine+"-failure.png"});
-      console.error("Editor state", (await page.locator("body").innerText()).slice(0,500));
+      console.error("Workspace message",await page.locator("#toast").textContent());
+      console.error("Editor state", (await page.locator("body").innerText()).slice(0,1000));
     }
     throw e;
   } finally {

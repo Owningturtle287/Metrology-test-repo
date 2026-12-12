@@ -14,7 +14,9 @@ const first=(n,name)=>children(n,name)[0];
 const descendants=(n,name)=>Array.from(n?.getElementsByTagNameNS("*",name)||[]);
 const attr=(n,key,defaultValue="")=>n?.getAttribute(key)??defaultValue;
 const num=(n,key,d=0)=>{const v=n?.getAttribute(key);return v===null||v===undefined?d:Number(v)||0};
-const xml=(str)=>{const d=new DOMParser().parseFromString(str,"application/xml");if(descendants(d,"parsererror").length)throw Error("Invalid document XML.");return d};
+// Office may prefix individual relationship parts with a UTF-8 byte order mark.
+// JSZip has already decoded it. Give the XML parser a clean declaration.
+const xml=(str)=>{const d=new DOMParser().parseFromString(str.replace(/^\uFEFF/,""),"application/xml");if(descendants(d,"parsererror").length)throw Error("Invalid document XML.");return d};
 function create(d,ns,name,attrs={}){const x=d.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,String(v));return x}
 const serialize=d=>new XMLSerializer().serializeToString(d);
 function normalize(base,target){if(!target||/^[a-z]+:/i.test(target)||target.includes("\\"))return null;const parts=(target[0]==="/"?target.slice(1):base.slice(0,base.lastIndexOf("/")+1)+target).split("/"),out=[];for(const p of parts){if(p===".."){if(!out.length)return null;out.pop()}else if(p&&p!==".")out.push(p)}return out.join("/")}
