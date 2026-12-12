@@ -1,0 +1,30 @@
+from pathlib import Path
+import sys
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Border, Side, Alignment
+
+root = Path("test-output")
+root.mkdir(exist_ok=True)
+if len(sys.argv) > 1:
+    wb = load_workbook(root / "edited.xlsx")
+    ws = wb.active
+    assert ws["B2"].border.bottom.style == "medium", "Imported border lost"
+    assert ws["B2"].border.bottom.color.rgb == "FFDA1717"
+    assert ws["C3"].border.left.style == "thin", "New border missing"
+    assert ws["C3"].alignment.horizontal == "center"
+    assert ws["C3"].value == "⌖", "Inserted symbol missing"
+    assert ws["A4"].border.top.style == "thin"
+    assert ws["B5"].border.bottom.style == "thin"
+    assert ws["E2"].value == "=SUM(1,2)"
+    print("Verified saved Office file with openpyxl")
+else:
+    wb = Workbook()
+    ws = wb.active
+    ws["B2"] = "Original"
+    ws["B2"].border = Border(bottom=Side(style="medium", color="FFDA1717"))
+    ws["B2"].alignment = Alignment(horizontal="right")
+    ws["E2"] = "=SUM(1,2)"
+    ws.merge_cells("G3:H4")
+    ws["G3"] = "Merged"
+    ws.column_dimensions["B"].width = 20
+    wb.save(root / "fixture.xlsx")
