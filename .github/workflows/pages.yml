@@ -24,6 +24,7 @@ jobs:
       - name: Check web application
         run: |
           node --check web/app.js
+          node --check web/editor.js
           node --check web/sw.js
           python -m json.tool web/manifest.webmanifest > /dev/null
       - uses: actions/setup-python@v5
@@ -34,6 +35,12 @@ jobs:
           python -m pip install pillow==11.1.0
           python web/make_icons.py
           rm web/make_icons.py
+      - name: Install local Office package reader
+        run: |
+          npm install --prefix "$RUNNER_TEMP/metrology-deps" --no-save --ignore-scripts jszip@3.10.1
+          mkdir -p web/vendor
+          cp "$RUNNER_TEMP/metrology-deps/node_modules/jszip/dist/jszip.min.js" web/vendor/
+          cp "$RUNNER_TEMP/metrology-deps/node_modules/jszip/LICENSE.markdown" web/vendor/JSZip-LICENSE.md
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
