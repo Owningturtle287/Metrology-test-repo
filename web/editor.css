@@ -12,3 +12,5 @@
 
 /* Persistent touch-first selection; text inputs are inert only during selection. */
 .office-excel .office-select-toggle.selected{background:#18805b;color:#fff;border-color:#18805b;font-weight:750}.office-selection-count{font-size:11px;color:#176448;font-weight:700;white-space:nowrap}.office-excel .office-sheet td.multi-picked{background-image:linear-gradient(#18805b29,#18805b29);box-shadow:inset 0 0 0 2px #18805b!important}.office-excel .office-sheet td.multi-enabled{cursor:crosshair;touch-action:pan-x pan-y}.office-excel .office-sheet td.multi-enabled input{pointer-events:none;user-select:none}.office-excel .office-sheet td.multi-enabled:focus-visible{outline:2px solid #18805b;outline-offset:-2px}
+
+.office-excel .office-format .office-delete-direct{color:#b42c3a;border-color:#efcbd0;background:#fff7f7;font-weight:650}.office-excel .office-format .office-delete-direct:hover{background:#fee8e9}.office-delete-confirm{background:#b42c3a;color:white;border-color:#b42c3a}.office-delete-confirm:hover{background:#962332!important}.office-delete-dialog .dialog-description{overflow-wrap:anywhere}.office-delete-dialog .office-error:empty{display:none}

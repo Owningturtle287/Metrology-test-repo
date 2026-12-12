@@ -30,6 +30,10 @@ if len(sys.argv) > 1:
     assert ws["B9"].alignment.horizontal == "right"
     assert ws["C8"].border.left.style is None
     assert "A10:C10" in [str(r) for r in ws.merged_cells.ranges]
+    assert ws["A11"].value == "Keep row 12"
+    assert ws["A12"].value == "Keep row 14"
+    assert ws["I1"].value == "Keep J"
+    assert ws["J1"].value == "Keep L"
     print("Verified saved Office file with openpyxl")
 else:
     wb = Workbook()
