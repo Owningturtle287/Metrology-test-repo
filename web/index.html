@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f7fb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Metrology">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+<title>Metrology Workspace</title>
+<script src="./app.js" defer></script>
+</head>
+<body>
+<header class="header">
+<div class="shell brand-row"><img class="brand-icon" src="./icon.svg" alt=""><div><div class="eyebrow">METROLOGY</div><div class="brand-title">Workspace</div></div><div class="local"><span></span> Local workspace</div></div>
+<nav class="shell tabs" aria-label="Libraries">
+<button data-tab="bubble" class="tab active" aria-current="page"><span class="nav-icon drawing-icon"></span>Bubble Drawings</button>
+<button data-tab="data" class="tab"><span class="nav-icon sheet-icon"></span>Datasheets</button>
+<button data-tab="projects" class="tab"><span class="nav-icon folder-icon"></span>Projects</button>
+</nav>
+</header>
+<main class="shell">
+<section class="heading"><div><button id="back" class="back" hidden>‹ All projects</button><p class="eyebrow section-label" id="section-label">DOCUMENT LIBRARY</p><h1 id="title">Bubble Drawings</h1><p class="subtitle" id="subtitle">PowerPoint presentations only.</p></div><button id="primary" class="button primary"><span aria-hidden="true">＋</span> Upload files</button></section>
+<div class="toolbar"><label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="Search files" aria-label="Search files or folders"></label><select id="sort" aria-label="Sort items"><option value="new">Newest first</option><option value="az">Name A–Z</option><option value="za">Name Z–A</option><option value="size">Largest first</option></select></div>
+<div class="meta"><span id="count">Loading workspace…</span><span class="grid-label">▦ &nbsp; Grid view</span></div>
+<section id="grid" class="grid" aria-label="Workspace contents" aria-live="polite"></section>
+<div class="tip"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Files are saved on this device, not uploaded to GitHub. Keep a copy of important documents outside this app.</span></div>
+</main>
+<footer class="shell footer"><span>Metrology Workspace</span><button id="install" class="text-button">Add to home screen</button></footer>
+<input id="picker" type="file" multiple hidden>
+<dialog id="dialog"><form id="dialog-form"><div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close-dialog" class="icon-button" aria-label="Close">×</button></div><div id="dialog-content"></div><div id="dialog-actions" class="dialog-actions"></div></form></dialog>
+<div id="toast" role="status" class="toast" hidden></div>
+</body>
+</html>
