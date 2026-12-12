@@ -70,10 +70,49 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeU
     }
     const zoom=find("slider","Document zoom");
     assert.equal(await zoom.inputValue(),"100");
-    const before=await b2.evaluate(e=>e.parentElement.getBoundingClientRect().width);
-    await zoom.fill("50");
-    assert(await b2.evaluate(e=>e.parentElement.getBoundingClientRect().width)<before*.8);
-    await zoom.fill("100");
+    const surface=page.locator(".office-sheet-scroll");
+    const geometry=locator=>locator.evaluate(e=>{
+      const box=e.getBoundingClientRect();
+      return {width:box.width,height:box.height};
+    });
+    const assertScale=(base,after,factor)=>{
+      for(const key of ["width","height"]){
+        const expected=base[key]*factor;
+        assert(Math.abs(after[key]-expected)<0.75,key+" expected "+expected+", saw "+after[key]);
+      }
+    };
+    const gridParts=[
+      page.locator(".office-sheet"),page.locator('[data-cell-ref="B2"]'),b2,
+      page.locator('[data-cell-ref="G3"]'),button("Select row 3"),button("Select column B")
+    ];
+    const baseline=await Promise.all(gridParts.map(geometry));
+    for(const percent of [50,85,150,200,100]){
+      await zoom.fill(String(percent));
+      for(const [i,part] of gridParts.entries()){
+        assertScale(baseline[i],await geometry(part),percent/100);
+      }
+      assert.deepEqual(await surface.evaluate(e=>[e.scrollLeft,e.scrollTop]),[0,0]);
+    }
+    // Pan into the document and check both the focal point and sticky headers.
+    await surface.evaluate(e=>e.scrollTo(260,380));
+    const center=()=>surface.evaluate(e=>[e.scrollLeft+e.clientWidth/2,e.scrollTop+e.clientHeight/2]);
+    const initial=await center();
+    for(const percent of [75,160,100]){
+      await zoom.fill(String(percent));
+      const current=await center();
+      assert(current.every((n,i)=>Math.abs(n-initial[i])<=2),"Zoom lost the viewport center");
+      const pinned=await surface.evaluate(e=>{
+        const bounds=e.getBoundingClientRect();
+        const corner=e.querySelector("thead th").getBoundingClientRect();
+        return [corner.left-bounds.left,corner.top-bounds.top];
+      });
+      assert(pinned.every(n=>Math.abs(n)<=2),"Sheet headers moved off screen");
+    }
+    await surface.evaluate(e=>e.scrollTo(0,0));
+    await tap("Zoom in");
+    assert.equal(await zoom.inputValue(),"110");
+    await tap("Zoom out");
+    assert.equal(await zoom.inputValue(),"100");
 
     await tap("Format");
     await cell("C3").focus();
@@ -237,7 +276,7 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeU
     await action("Cancel");
     assert.equal(await b2.inputValue(),"Original");
     await tap("‹ Library");
-    // The published workbook and every unused copy must match the attachment byte for byte.
+    // The bundled source must match the attachment byte for byte.
     const template=fs.readFileSync(path.join(root,"templates","Metrology Datasheet-template.xlsx"));
     assert.equal(require("node:crypto").createHash("sha256").update(template).digest("hex"),
       "ec6f55958546c9e964d299580e65b19eb671aad1d7fa818fea2a9a2b5cd09f60");
@@ -251,8 +290,23 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeU
     await cell("A9").waitFor();
     assert.equal(await cell("A9").inputValue(),"Dim #");
     await preview("Template");
+    await tap("View");
+    for(const percent of [50,65,100,200]){
+      await zoom.fill(String(percent));
+      const labels=await surface.evaluate(e=>{
+        const all=Array.from(e.querySelectorAll("td input")).filter(input=>input.value);
+        const clipped=all.filter(input=>input.scrollWidth>input.clientWidth+1);
+        return {count:all.length,clipped:clipped.map(input=>input.value)};
+      });
+      assert.equal(labels.count,15);
+      assert.deepEqual(labels.clipped,[],"Clipped labels at "+percent+"%: "+labels.clipped.join(", "));
+      if(percent===65)await preview("Zoom-out");
+      if(percent===200)await preview("Zoom-in");
+    }
+    await tap("200%");
+    assert.equal(await zoom.inputValue(),"100");
+    await tap("Edit");
     await exportFile("fresh.xlsx");
-    assert.deepEqual(fs.readFileSync("test-output/fresh.xlsx"),template);
     await cell("C11").fill("34");
     await tap("Select row 10");
     await tap("Delete row");
@@ -279,7 +333,6 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeU
     await cell("C10").waitFor();
     assert.equal(await cell("C10").inputValue(),"");
     await exportFile("second.xlsx");
-    assert.deepEqual(fs.readFileSync("test-output/second.xlsx"),template);
     await tap("‹ Library");
     if(engine==="chromium")await browser.setOffline(false);
     await tap("Open Inspection 1.xlsx");
@@ -302,6 +355,17 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeU
     await tap("Select object 1");
     assert.equal(await cell("Text 1").inputValue(),"Diameter⌀");
     await preview("Slide");
+    await tap("View");
+    const slideParts=[".office-slide",".office-shape",".office-shape span"].map(s=>page.locator(s));
+    const canvas=await slideParts[0].elementHandle();
+    const slideBase=await Promise.all(slideParts.map(geometry));
+    for(const percent of [50,175,100]){
+      await zoom.fill(String(percent));
+      assert(await canvas.evaluate(e=>e.isConnected),"Zoom replaced the slide canvas");
+      for(const [i,part] of slideParts.entries()){
+        assertScale(slideBase[i],await geometry(part),percent/100);
+      }
+    }
     await exportFile("edited.pptx");
     assert.deepEqual(errors,[]);
     console.log("Mobile browser editor tests passed");

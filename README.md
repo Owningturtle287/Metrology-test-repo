@@ -13,14 +13,14 @@ Files are copied into the application's local data directory when imported; orig
 
 ## Editing on iPhone
 
-For a new inspection, go to **Datasheets → Use template**, name the workbook and tap **Create copy**. Each copy starts with the original Metrology Datasheet workbook and opens for editing. The blank template ships with the app. Changes to a copy stay on your device.
+For a new inspection, go to **Datasheets → Use template**, name the workbook and tap **Create copy**. Each new copy opens with wider columns A, B, D and E so the labels fit. The original template and your existing inspections are unchanged. Changes to a copy stay on your device.
 
 Open an Excel workbook from **Datasheets** or a PowerPoint file from **Bubble Drawings** in the web app.
 
 - **Delete a row or column** by tapping its number or letter, then the red delete button. Check the highlighted headers and the confirmation. Rows below move up and columns to the right move left.
 - **Delete several** by tapping **Select** and then each header. Tap a selected header again to remove it from the selection. The confirmation lists the exact rows or columns. **Undo** restores the last deletion until you edit again, save, or switch worksheets.
 - **Clear contents** under **Edit** removes values without moving cells. **Clear selection** only dismisses the selection.
-- **Range** handles selection and merging. **Format** contains borders and alignment. **View** contains zoom and worksheet paging.
+- **Range** handles selection and merging. **Format** contains borders and alignment. **View** contains zoom and worksheet paging. Zoom magnifies the document without changing the layout or saved file. Tap the percentage to return to 100%.
 - In presentations, **Slide** contains navigation and object actions. Select a text box and use **Text** to align text or insert a metrology symbol.
 
 **Save** updates the workspace copy on this device. **Export** downloads a separate file. Excel recalculates formulas when you open the exported workbook. Protected sheets and some advanced workbook features, including linked tables, drawings and array formulas, can prevent structural edits.

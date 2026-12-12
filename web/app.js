@@ -80,7 +80,7 @@ async function useTemplate(){
     integrity:"sha256-7G9VlYVGyelk0plYDmWxnrZxqtHX+oGP6iqaK1zQn2A="
    });
    if(!response.ok)throw Error("Template unavailable");
-   const blob=await response.blob();
+   const blob=await OfficeEditor.newDatasheet(await response.blob());
    row={id:uuid(),name,size:blob.size,created:Date.now(),location:"data",folder:null,blob};
    await put("files",row);
   }catch(e){
