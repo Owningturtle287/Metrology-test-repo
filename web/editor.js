@@ -207,7 +207,15 @@ class Session{
   const {point,range,formula}=SheetShift.plan(axis,runs,del,this.sheet.name);
   const d=this.sheetDoc,root=d.documentElement,updates=[];
   if(first(root,"sheetProtection"))throw Error("This sheet is protected.");
-  const unsupported=["tableParts","drawing","legacyDrawing","legacyDrawingHF","pivotTableParts","sortState","extLst","rowBreaks","colBreaks","protectedRanges","oleObjects","controls","scenarios","customSheetViews"];
+  // Some workbooks have an empty drawing part. It has no anchors to shift.
+  for(const drawing of children(root,"drawing")){
+   const rels=await relations(this.zip,this.sheet.path);
+   const path=rels.get(rid(drawing));
+   const part=path&&(await readXml(this.zip,path,true))?.documentElement;
+   if(!part||part.localName!=="wsDr"||part.namespaceURI!=="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"||part.children.length)
+    throw Error("This sheet has linked drawings. Use Excel to move them safely.");
+  }
+  const unsupported=["tableParts","legacyDrawing","legacyDrawingHF","pivotTableParts","sortState","extLst","rowBreaks","colBreaks","protectedRanges","oleObjects","controls","scenarios","customSheetViews"];
   const feature=unsupported.find(n=>first(root,n));
   if(feature||Object.keys(this.zip.files).some(p=>/^xl\/(?:charts|pivotTables|externalLinks|tables)\//i.test(p)))
    throw Error("This workbook has linked objects, tables or advanced settings. Use Excel to move them safely.");

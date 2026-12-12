@@ -13,6 +13,8 @@ Files are copied into the application's local data directory when imported; orig
 
 ## Editing on iPhone
 
+For a new inspection, go to **Datasheets → Use template**, name the workbook and tap **Create copy**. Each copy starts with the original Metrology Datasheet workbook and opens for editing. The blank template ships with the app. Changes to a copy stay on your device.
+
 Open an Excel workbook from **Datasheets** or a PowerPoint file from **Bubble Drawings** in the web app.
 
 - **Delete a row or column** by tapping its number or letter, then the red delete button. Check the highlighted headers and the confirmation. Rows below move up and columns to the right move left.

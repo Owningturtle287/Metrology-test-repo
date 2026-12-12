@@ -2,8 +2,8 @@ const engine=process.env.BROWSER||"chromium";
 const driver=require("playwright")[engine];
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=path.resolve("web");
-const mime={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2",".webmanifest":"application/manifest+json"};
-const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL(req.url,"http://localhost").pathname);const f=p===root?path.join(root,"index.html"):p;if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}res.setHeader("Content-Type",mime[path.extname(f)]||"application/octet-stream");fs.createReadStream(f).pipe(res)});
+const mime={".xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2",".webmanifest":"application/manifest+json"};
+const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeURIComponent(new URL(req.url,"http://localhost").pathname));const f=p===root?path.join(root,"index.html"):p;if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}res.setHeader("Content-Type",mime[path.extname(f)]||"application/octet-stream");fs.createReadStream(f).pipe(res)});
 (async()=>{
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   let browser,page;
@@ -236,6 +236,55 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     await dialog.getByRole("alert").filter({hasText:"filter headings"}).waitFor();
     await action("Cancel");
     assert.equal(await b2.inputValue(),"Original");
+    await tap("‹ Library");
+    // The published workbook and every unused copy must match the attachment byte for byte.
+    const template=fs.readFileSync(path.join(root,"templates","Metrology Datasheet-template.xlsx"));
+    assert.equal(require("node:crypto").createHash("sha256").update(template).digest("hex"),
+      "ec6f55958546c9e964d299580e65b19eb671aad1d7fa818fea2a9a2b5cd09f60");
+    await button("Use template").waitFor();
+    await preview("Datasheets");
+    await tap("Use template");
+    await action("Cancel");
+    await tap("Use template");
+    await cell("File name").fill("Inspection 1");
+    await action("Create copy");
+    await cell("A9").waitFor();
+    assert.equal(await cell("A9").inputValue(),"Dim #");
+    await preview("Template");
+    await exportFile("fresh.xlsx");
+    assert.deepEqual(fs.readFileSync("test-output/fresh.xlsx"),template);
+    await cell("C11").fill("34");
+    await tap("Select row 10");
+    await tap("Delete row");
+    await confirmDelete("Delete row");
+    assert.equal(await cell("C10").inputValue(),"34");
+    await tap("Select column B");
+    await tap("Delete column");
+    await confirmDelete("Delete column");
+    assert.equal(await cell("B10").inputValue(),"34");
+    await tap("Save");
+    await page.getByText("Saved in workspace",{exact:true}).waitFor();
+    await tap("‹ Library");
+    await button("Open Inspection 1.xlsx").waitFor();
+    if(engine==="chromium"){
+      await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+      await browser.setOffline(true);
+    }
+    await tap("Use template");
+    await cell("File name").fill("Inspection 1.xlsx");
+    await action("Create copy");
+    await dialog.getByRole("alert").filter({hasText:"already exists"}).waitFor();
+    await cell("File name").fill("Inspection 2");
+    await action("Create copy");
+    await cell("C10").waitFor();
+    assert.equal(await cell("C10").inputValue(),"");
+    await exportFile("second.xlsx");
+    assert.deepEqual(fs.readFileSync("test-output/second.xlsx"),template);
+    await tap("‹ Library");
+    if(engine==="chromium")await browser.setOffline(false);
+    await tap("Open Inspection 1.xlsx");
+    await cell("B10").waitFor();
+    assert.equal(await cell("B10").inputValue(),"34");
     await tap("‹ Library");
     await tap("Bubble Drawings");
     await find("heading","Bubble Drawings").waitFor();
