@@ -24,6 +24,12 @@ if len(sys.argv) > 1:
     assert "G3:H4" in [str(r) for r in ws.merged_cells.ranges]
     assert ws["A7"].value == "Merged heading"
     assert ws["A7"].alignment.horizontal == "center"
+    assert ws["A8"].border.left.style == "thin"
+    assert ws["B9"].border.right.style == "thin"
+    assert ws["A8"].alignment.horizontal == "right"
+    assert ws["B9"].alignment.horizontal == "right"
+    assert ws["C8"].border.left.style is None
+    assert "A10:C10" in [str(r) for r in ws.merged_cells.ranges]
     print("Verified saved Office file with openpyxl")
 else:
     wb = Workbook()
