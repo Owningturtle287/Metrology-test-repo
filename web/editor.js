@@ -809,7 +809,26 @@ class Session{
  const slide=this.toolRow(this.prev,this.next,this.tool("Text box","text",()=>this.addText()),this.deleteObject);
  const text=this.toolRow(...this.textAlign,this.textSymbols);
  this.ribbon({Slide:slide,Text:text,View:this.zoomBar()});
- const layout=el("div","office-ppt-layout");this.slideList=el("div","office-slides");this.stage=el("div","office-stage");this.inspector=el("div","office-inspector");layout.append(this.slideList,this.documentViewport(this.stage),this.inspector);this.root.append(layout);this.status("Presentation editor");this.observer=new ResizeObserver(()=>this.drawSlide().catch(e=>notice(e.message)));this.observer.observe(this.viewport);this.cleanup.push(()=>this.observer.disconnect());await this.switchSlide(0)
+ const layout=el("div","office-ppt-layout");
+ this.slideList=el("div","office-slides");
+ this.stage=el("div","office-stage");
+ this.inspector=el("div","office-inspector");
+ layout.append(this.slideList,this.documentViewport(this.stage),this.inspector);
+ this.root.append(layout);
+ this.status("Presentation editor");
+ // Opening a ribbon panel can change the available height without changing
+ // the fitted slide. Keep the current canvas and selection in that case.
+ this.observer=new ResizeObserver(()=>{
+  if(this.slideFitScale()!==this.renderedScale)this.drawSlide().catch(e=>notice(e.message));
+ });
+ this.observer.observe(this.viewport);
+ this.cleanup.push(()=>this.observer.disconnect());
+ await this.switchSlide(0);
+ }
+ slideFitScale(){
+  const width=Math.max(100,this.viewport.clientWidth-28);
+  const height=Math.max(90,this.viewport.clientHeight-28);
+  return Math.min(width/this.slideW,height/this.slideH);
  }
  async slideDoc(i){const path=this.slides[i].path;if(!this.slideDocs.has(path))this.slideDocs.set(path,await readXml(this.zip,path));return this.slideDocs.get(path)}
  async switchSlide(i){if(i<0||i>=this.slides.length)return;this.flush();const token=(this.slideToken||0)+1;this.slideToken=token;const d=await this.slideDoc(i);const path=this.slides[i].path;const rel=this.slideRels.get(path)||await relations(this.zip,path);if(token!==this.slideToken)return;this.slideRels.set(path,rel);this.slideIndex=i;this.slidePath=path;this.slideDocument=d;this.slideTree=descendants(d,"spTree")[0];if(!this.slideTree)throw Error("Unsupported slide structure.");this.selectedShape=null;this.showTools("Slide");this.prev.disabled=i===0;this.next.disabled=i===this.slides.length-1;await this.drawSlide();this.drawInspector();await this.drawSlideList()}
@@ -819,7 +838,7 @@ class Session{
  async drawSlideList(){const token=this.slideToken;const list=[];for(let i=0;i<this.slides.length;i++){let title="Slide "+(i+1);const d=this.slideDocs.get(this.slides[i].path);if(d){const t=descendants(d,"sp").map(s=>textOf(first(s,"txBody"))).find(Boolean);if(t)title=t.slice(0,65)}const b=btn("","office-slide-button"+(i===this.slideIndex?" selected":""),()=>this.switchSlide(i).catch(e=>notice(e.message)));b.append(el("div","office-slide-preview",title),el("small","","Slide "+(i+1)));list.push(b)}if(token===this.slideToken){this.slideList.replaceChildren(...list);list[this.slideIndex]?.scrollIntoView({inline:"nearest",block:"nearest"})}}
  async imageFor(shape){const blip=descendants(shape,"blip")[0];const id=blip?.getAttributeNS(R,"embed")||blip?.getAttribute("r:embed");const path=this.slideRels.get(this.slidePath)?.get(id);if(!path||!/\.(png|jpe?g|gif|webp|bmp)$/i.test(path))return null;if(!this.imageCache.has(path)){const f=this.zip.file(path);if(!f||f._data?.uncompressedSize>30*1024*1024)return null;const bytes=await f.async("uint8array"),ext=path.split(".").pop().toLowerCase();const mime="image/"+(ext==="jpg"?"jpeg":ext);const url=URL.createObjectURL(new Blob([bytes],{type:mime}));this.urls.push(url);this.imageCache.set(path,url)}return this.imageCache.get(path)}
  color(node,fallback){const srgb=descendants(node,"srgbClr")[0];const value=attr(srgb,"val");return /^[0-9a-f]{6}$/i.test(value)?"#"+value:fallback}
- async drawSlide(){if(!this.slideTree||!this.stage)return;const drawToken=(this.drawToken||0)+1;this.drawToken=drawToken;const aw=Math.max(100,this.viewport.clientWidth-28),ah=Math.max(90,this.viewport.clientHeight-28);const scale=Math.min(aw/this.slideW,ah/this.slideH);const canvas=el("div","office-slide");canvas.style.width=this.slideW*scale+"px";canvas.style.height=this.slideH*scale+"px";canvas.setAttribute("aria-label","Slide canvas");const bg=descendants(first(this.slideDocument.documentElement,"cSld"),"bg")[0];if(bg)canvas.style.background=this.color(first(first(bg,"bgPr"),"solidFill"),"#fff");canvas.onclick=e=>{if(e.target===canvas){this.selectedShape=null;this.drawInspector();this.drawSlide().catch(()=>{})}};
+ async drawSlide(){if(!this.slideTree||!this.stage)return;const drawToken=(this.drawToken||0)+1;this.drawToken=drawToken;const scale=this.slideFitScale();this.renderedScale=scale;const canvas=el("div","office-slide");canvas.style.width=this.slideW*scale+"px";canvas.style.height=this.slideH*scale+"px";canvas.setAttribute("aria-label","Slide canvas");const bg=descendants(first(this.slideDocument.documentElement,"cSld"),"bg")[0];if(bg)canvas.style.background=this.color(first(first(bg,"bgPr"),"solidFill"),"#fff");canvas.onclick=e=>{if(e.target===canvas){this.selectedShape=null;this.drawInspector();this.drawSlide().catch(()=>{})}};
  const shapes=this.shapes();for(let i=0;i<shapes.length;i++){const s=shapes[i],g=this.geometry(s,i),shape=el("div","office-shape"+(s===this.selectedShape?" selected":""));shape.style.left=g.x*scale+"px";shape.style.top=g.y*scale+"px";shape.style.width=Math.max(1,g.w*scale)+"px";shape.style.height=Math.max(1,g.h*scale)+"px";shape.style.transform="rotate("+g.rot+"deg)";shape.tabIndex=0;shape.setAttribute("role","button");shape.setAttribute("aria-label","Select object "+(i+1));const select=()=>{this.selectedShape=s;this.drawInspector();this.drawSlide().catch(e=>notice(e.message))};shape.onclick=e=>{e.stopPropagation();select()};shape.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();select()}};
  const props=first(s,"spPr");const fill=first(props,"solidFill"),line=first(props,"ln");if(fill)shape.style.background=this.color(fill,"#dbe6f0");if(line&&!first(line,"noFill"))shape.style.borderColor=this.color(first(line,"solidFill"),"#718699");const geom=first(props,"prstGeom");if(attr(geom,"prst")==="ellipse")shape.style.borderRadius="50%";
  if(s.localName==="pic"){const url=await this.imageFor(s);if(url){const im=el("img");im.src=url;im.alt="Slide image";shape.style.padding="0";shape.append(im)}else shape.textContent="Image (not previewable)"}

@@ -357,9 +357,11 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeU
     await preview("Slide");
     await tap("View");
     const slideParts=[".office-slide",".office-shape",".office-shape span"].map(s=>page.locator(s));
+    const canvas=await slideParts[0].elementHandle();
     const slideBase=await Promise.all(slideParts.map(geometry));
     for(const percent of [50,175,100]){
       await zoom.fill(String(percent));
+      assert(await canvas.evaluate(e=>e.isConnected),"Zoom replaced the slide canvas");
       for(const [i,part] of slideParts.entries()){
         assertScale(slideBase[i],await geometry(part),percent/100);
       }
