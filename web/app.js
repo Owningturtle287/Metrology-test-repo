@@ -10,7 +10,7 @@ function request(req){return new Promise((resolve,reject)=>{req.onsuccess=()=>re
 function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open("metrology-workspace-web-v1",1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore("files",{keyPath:"id"});const folders=d.createObjectStore("folders",{keyPath:"id"});folders.add({id:uuid(),name:"General Project",created:Date.now()})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(new Error("Close other Metrology tabs and reload."))})}
 async function all(store){return request(db.transaction(store,"readonly").objectStore(store).getAll())}
 async function get(store,id){return request(db.transaction(store,"readonly").objectStore(store).get(id))}
-function transaction(stores,work){return new Promise((resolve,reject)=>{const tx=db.transaction(stores,"readwrite");tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error||new Error("Storage operation failed"));tx.onabort=()=>reject(tx.error||new Error("Storage operation cancelled"));try{work(tx)}catch(e){tx.abort();reject(e)}})}
+function transaction(stores,work){return new Promise((resolve,reject)=>{const tx=db.transaction(stores,"readwrite");tx.oncomplete=()=>resolve();tx.onerror=e=>reject(e.target.error||tx.error||new Error("Storage operation failed"));tx.onabort=()=>reject(tx.error||new Error("Storage operation cancelled"));try{work(tx)}catch(e){tx.abort();reject(e)}})}
 function put(store,row){return transaction([store],tx=>tx.objectStore(store).put(row))}
 function remove(store,id){return transaction([store],tx=>tx.objectStore(store).delete(id))}
 function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el}

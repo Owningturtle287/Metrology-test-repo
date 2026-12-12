@@ -8,10 +8,11 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   let browser,page;
   try {
-    browser=await driver.launch({headless:true});
-    page=await browser.newPage({
-      viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true
+    // Use a fresh on-disk profile. Ephemeral WebKit contexts can reject IndexedDB file blobs.
+    browser=await driver.launchPersistentContext("",{
+      headless:true,viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true
     });
+    page=browser.pages()[0]||await browser.newPage();
     page.setDefaultTimeout(10000);
     const errors=[];
     page.on("pageerror",e=>{errors.push(e.message);console.error(e)});
@@ -207,6 +208,14 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     await page.getByText("Saved in workspace",{exact:true}).waitFor();
     await exportFile("edited.xlsx");
 
+    await tap("‹ Library");
+    await page.locator(".office-editor").waitFor({state:"detached"});
+    await page.reload();
+    await tap("Datasheets");
+    await tap("Open");
+    await b2.waitFor();
+    assert.equal(await cell("A12").inputValue(),"Keep row 14");
+    assert.equal(await cell("J1").inputValue(),"Keep L");
     // Repeating the deletion through a range keeps other rows intact.
     await row2.tap();
     await tap("Size & more");
