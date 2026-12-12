@@ -2,7 +2,7 @@ const engine=process.env.BROWSER||"chromium";
 const driver=require("playwright")[engine];
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=path.resolve("web");
-const mime={".xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2",".webmanifest":"application/manifest+json"};
+const mime={".jpeg":"image/jpeg",".pptx":"application/vnd.openxmlformats-officedocument.presentationml.presentation",".xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2",".webmanifest":"application/manifest+json"};
 const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeURIComponent(new URL(req.url,"http://localhost").pathname));const f=p===root?path.join(root,"index.html"):p;if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}res.setHeader("Content-Type",mime[path.extname(f)]||"application/octet-stream");fs.createReadStream(f).pipe(res)});
 (async()=>{
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
@@ -48,7 +48,76 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+decodeU
         buttons.every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().right<=innerWidth)));
     }
 
-    await page.goto("http://127.0.0.1:"+server.address().port);
+    const home="http://127.0.0.1:"+server.address().port+"/";
+    const projectLink=home+"?project=Part18";
+    const projectFiles=["Part18_Bubble_Drawing.pptx","Part18_Datasheet.xlsx","Part18_Original.jpeg"];
+    for(const name of projectFiles){
+      const source=path.join("inspections","Part18",name);
+      assert(fs.readFileSync(source).equals(fs.readFileSync(path.join(root,source))),name+" is out of date");
+    }
+    // Exercise both entry points, each starting with no local project.
+    await page.goto(engine==="webkit"?home:projectLink);
+    if(engine==="webkit"){
+      await page.locator("#count").filter({hasNotText:"Loading"}).waitFor();
+      await tap("Projects");
+      await tap("Open Part18");
+    }
+    const checkProject=async()=>{
+      await find("heading","Part18").waitFor();
+      await button("Open "+projectFiles[0]).waitFor();
+      assert.deepEqual((await page.locator("#grid .filename").allTextContents()).sort(),projectFiles);
+    };
+    await checkProject();
+    await preview("Part18");
+    await tap("Open "+projectFiles[2]);
+    const original=dialog.locator("img");
+    await original.waitFor();
+    assert.equal(await original.evaluate(async img=>{await img.decode();return img.naturalWidth}),1300);
+    await action("Done");
+    await tap("Open "+projectFiles[0]);
+    await page.locator(".office-slide img").waitFor();
+    const labels=page.locator(".office-slide .office-shape span");
+    assert.deepEqual(await labels.allTextContents(),Array.from({length:59},(_,i)=>String(i+1)));
+    await tap("View");
+    await find("slider","Document zoom").fill("600");
+    assert(await labels.evaluateAll(items=>items.every(span=>{
+      const a=span.getBoundingClientRect(),b=span.closest(".office-shape").getBoundingClientRect();
+      return a.width>0&&a.width<=b.width&&a.height<=b.height+1;
+    })));
+    await preview("Part18-zoom");
+    await button("Select object 60").press("Enter");
+    assert.equal(await cell("Text 1").inputValue(),"59");
+    await tap("‹ Library");
+    await tap("Open "+projectFiles[1]);
+    assert.equal(await cell("C4").inputValue(),"Part18");
+    assert.equal(await cell("A10").inputValue(),"1");
+    assert.equal(await cell("C10").inputValue(),"");
+    await tap("View");
+    await tap("Rows down");
+    assert.equal(await cell("A68").inputValue(),"59");
+    assert.equal(await cell("A69").inputValue(),"Remarks:");
+    // Save in this disposable browser profile, then reopen through the project link.
+    await cell("C68").fill("test");
+    await cell("C68").press("Tab");
+    await page.getByText("Unsaved changes",{exact:true}).waitFor();
+    await tap("Save");
+    await page.getByText("Saved in workspace",{exact:true}).waitFor();
+    await tap("‹ Library");
+    await page.goto(projectLink);
+    await checkProject();
+    await tap("‹ All projects");
+    await button("Actions for Part18").waitFor();
+    assert.equal(await button("Open Part18").count(),1);
+    await tap("Open Part18");
+    await checkProject();
+    await tap("Open "+projectFiles[1]);
+    await cell("A10").waitFor();
+    await tap("View");
+    await tap("Rows down");
+    assert.equal(await cell("C68").inputValue(),"test");
+    await tap("‹ Library");
+    console.log("Part18 project import, all three files, editable bubbles and saved edits passed");
+    await page.goto(home);
     await page.locator("#count").filter({hasNotText:"Loading"}).waitFor();
     await tap("Datasheets");
     await find("heading","Datasheets").waitFor();

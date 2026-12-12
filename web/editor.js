@@ -488,8 +488,10 @@ class Session{
   return this.viewport;
  }
 
+ // A full drawing can have dozens of small inspection bubbles on a single slide.
+ get maxZoom(){return this.isExcel?200:600}
  setZoom(percent){
-  const zoom=Math.max(50,Math.min(200,percent));
+  const zoom=Math.max(50,Math.min(this.maxZoom,percent));
   const view=this.isExcel?this.sheetScroll:this.stage;
   if(!view||zoom===this.zoom)return;
 
@@ -511,7 +513,7 @@ class Session{
 
  zoomBar(){
   const bar=el("div","office-zoom"),slider=el("input");
-  slider.type="range";slider.min="50";slider.max="200";slider.step="5";
+  slider.type="range";slider.min="50";slider.max=String(this.maxZoom);slider.step="5";
   slider.setAttribute("aria-label","Document zoom");
   const smaller=btn("−","office-mini",()=>set(this.zoom-10));
   const larger=btn("+","office-mini",()=>set(this.zoom+10));
@@ -525,7 +527,7 @@ class Session{
    value.textContent=this.zoom+"%";
    slider.setAttribute("aria-valuetext",value.textContent);
    smaller.disabled=this.zoom===50;
-   larger.disabled=this.zoom===200;
+   larger.disabled=this.zoom===this.maxZoom;
   };
   slider.oninput=slider.onchange=()=>set(slider.valueAsNumber);
   set(this.zoom);
@@ -841,9 +843,20 @@ class Session{
  async drawSlide(){if(!this.slideTree||!this.stage)return;const drawToken=(this.drawToken||0)+1;this.drawToken=drawToken;const scale=this.slideFitScale();this.renderedScale=scale;const canvas=el("div","office-slide");canvas.style.width=this.slideW*scale+"px";canvas.style.height=this.slideH*scale+"px";canvas.setAttribute("aria-label","Slide canvas");const bg=descendants(first(this.slideDocument.documentElement,"cSld"),"bg")[0];if(bg)canvas.style.background=this.color(first(first(bg,"bgPr"),"solidFill"),"#fff");canvas.onclick=e=>{if(e.target===canvas){this.selectedShape=null;this.drawInspector();this.drawSlide().catch(()=>{})}};
  const shapes=this.shapes();for(let i=0;i<shapes.length;i++){const s=shapes[i],g=this.geometry(s,i),shape=el("div","office-shape"+(s===this.selectedShape?" selected":""));shape.style.left=g.x*scale+"px";shape.style.top=g.y*scale+"px";shape.style.width=Math.max(1,g.w*scale)+"px";shape.style.height=Math.max(1,g.h*scale)+"px";shape.style.transform="rotate("+g.rot+"deg)";shape.tabIndex=0;shape.setAttribute("role","button");shape.setAttribute("aria-label","Select object "+(i+1));const select=()=>{this.selectedShape=s;this.drawInspector();this.drawSlide().catch(e=>notice(e.message))};shape.onclick=e=>{e.stopPropagation();select()};shape.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();select()}};
  const props=first(s,"spPr");const fill=first(props,"solidFill"),line=first(props,"ln");if(fill)shape.style.background=this.color(fill,"#dbe6f0");if(line&&!first(line,"noFill"))shape.style.borderColor=this.color(first(line,"solidFill"),"#718699");const geom=first(props,"prstGeom");if(attr(geom,"prst")==="ellipse")shape.style.borderRadius="50%";
- if(s.localName==="pic"){const url=await this.imageFor(s);if(url){const im=el("img");im.src=url;im.alt="Slide image";shape.style.padding="0";shape.append(im)}else shape.textContent="Image (not previewable)"}
+ if(s.localName==="pic"){const url=await this.imageFor(s);if(url){const im=el("img");im.src=url;im.alt="Slide image";shape.style.padding="0";if(!line)shape.style.border="0";shape.append(im)}else shape.textContent="Image (not previewable)"}
  else if(s.localName==="sp"){const tx=first(s,"txBody");for(const para of children(tx,"p")){const p=el("p");const pp=first(para,"pPr");const align=attr(pp,"algn");p.style.textAlign=align==="ctr"?"center":align==="r"?"right":"left";for(const run of Array.from(para.children)){if(run.localName==="br"){p.append(document.createElement("br"));continue}if(!["r","fld"].includes(run.localName))continue;const t=first(run,"t");if(!t)continue;const span=el("span","",t.textContent),rp=first(run,"rPr");const pt=num(rp,"sz",num(first(pp,"defRPr"),"sz",2400))/100;span.style.fontSize=Math.max(5,pt*12700*scale)+"px";if(attr(rp,"b")==="1")span.style.fontWeight="bold";if(attr(rp,"i")==="1")span.style.fontStyle="italic";span.style.color=this.color(first(rp,"solidFill"),"#25374a");p.append(span)}shape.append(p)}if(!tx&&!fill)shape.style.background="#d9e5f1"}
  else{shape.style.background="#edf2f7";shape.textContent=s.localName==="grpSp"?"Grouped objects":s.localName==="graphicFrame"?"Table / chart":"Line / connector";shape.style.fontSize="10px"}
+ // Lay out numbered circles before scaling. A fixed padding or minimum font
+ // is larger than the entire bubble on a phone and can hide both digits.
+ if(attr(geom,"prst")==="ellipse"&&!g.rot&&/^\d+$/.test(shape.textContent)&&shape.querySelectorAll("span").length===1){
+  const emu=9525,run=descendants(first(s,"txBody"),"r")[0];
+  const pt=num(first(run,"rPr"),"sz",1300)/100;
+  Object.assign(shape.style,{width:g.w/emu+"px",height:g.h/emu+"px",
+   transformOrigin:"top left",transform:"scale("+scale*emu+")",
+   padding:"0",borderWidth:num(line,"w",emu)/emu+"px",
+   whiteSpace:"nowrap",fontSize:pt+"pt",lineHeight:"1"});
+  shape.querySelector("span").style.fontSize="inherit";
+ }
  canvas.append(shape)}if(drawToken===this.drawToken&&this.root.isConnected)this.stage.replaceChildren(canvas)}
  slideStatus(){
   const i=this.shapes().indexOf(this.selectedShape);

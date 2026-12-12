@@ -13,6 +13,8 @@ Files are copied into the application's local data directory when imported; orig
 
 ## Editing on iPhone
 
+[Open Part18 in Metrology Workspace](https://owningturtle287.github.io/Metrology-test-repo/?project=Part18) or choose **Projects → Part18** from the home-screen app. The first time you open the project, go online so the app can save the original drawing, editable PowerPoint and Excel datasheet together on this device. Reopening the project keeps your saved edits. Use the same browser or home-screen app to return to your copy.
+
 For a new inspection, go to **Datasheets → Use template**, name the workbook and tap **Create copy**. Each new copy opens with wider columns A, B, D and E so the labels fit. The original template and your existing inspections are unchanged. Changes to a copy stay on your device.
 
 Open an Excel workbook from **Datasheets** or a PowerPoint file from **Bubble Drawings** in the web app.
