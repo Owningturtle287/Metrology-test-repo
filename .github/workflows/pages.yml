@@ -37,10 +37,16 @@ jobs:
           rm web/make_icons.py
       - name: Install local Office package reader
         run: |
-          npm install --prefix "$RUNNER_TEMP/metrology-deps" --no-save --ignore-scripts jszip@3.10.1
+          npm install --prefix "$RUNNER_TEMP/metrology-deps" --no-save --ignore-scripts jszip@3.10.1 @fontsource/noto-sans-symbols@5 @fontsource/noto-sans-symbols-2@5
           mkdir -p web/vendor
           cp "$RUNNER_TEMP/metrology-deps/node_modules/jszip/dist/jszip.min.js" web/vendor/
           cp "$RUNNER_TEMP/metrology-deps/node_modules/jszip/LICENSE.markdown" web/vendor/JSZip-LICENSE.md
+          for font in noto-sans-symbols noto-sans-symbols-2; do
+            mkdir -p "web/vendor/$font"
+            cp "$RUNNER_TEMP/metrology-deps/node_modules/@fontsource/$font/400.css" "web/vendor/$font/"
+            cp -r "$RUNNER_TEMP/metrology-deps/node_modules/@fontsource/$font/files" "web/vendor/$font/"
+            cp "$RUNNER_TEMP/metrology-deps/node_modules/@fontsource/$font/LICENSE" "web/vendor/$font/" || true
+          done
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
