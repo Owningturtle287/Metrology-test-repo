@@ -3,43 +3,215 @@ const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),
 const root=path.resolve("web");
 const mime={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2",".webmanifest":"application/manifest+json"};
 const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL(req.url,"http://localhost").pathname);const f=p===root?path.join(root,"index.html"):p;if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return}res.setHeader("Content-Type",mime[path.extname(f)]||"application/octet-stream");fs.createReadStream(f).pipe(res)});
-(async()=>{await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;try{browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});const errors=[];page.on("pageerror",e=>errors.push(e.message));await page.goto("http://127.0.0.1:"+server.address().port);await page.getByRole("button",{name:"Datasheets",exact:true}).click();await page.locator("#picker").setInputFiles("test-output/fixture.xlsx");await page.getByRole("button",{name:"Open",exact:true}).click();const b2=page.getByRole("textbox",{name:"B2",exact:true});await b2.waitFor();assert.equal(await b2.inputValue(),"Original");assert.equal(await b2.evaluate(e=>getComputedStyle(e.parentElement).borderBottomColor),"rgb(218, 23, 23)");assert.equal(await b2.evaluate(e=>getComputedStyle(e.parentElement).borderBottomWidth),"2px");assert.equal(await b2.evaluate(e=>getComputedStyle(e).textAlign),"right");assert.equal(await page.getByRole("textbox",{name:"G3",exact:true}).evaluate(e=>e.parentElement.colSpan),2);
-const zoom=page.getByRole("slider",{name:"Document zoom"});assert.equal(await zoom.inputValue(),"100");const before=await b2.evaluate(e=>e.parentElement.getBoundingClientRect().width);await zoom.fill("50");const after=await b2.evaluate(e=>e.parentElement.getBoundingClientRect().width);assert(after<before*.8,"Zoom did not reduce cell width");await zoom.fill("100");
-await page.getByRole("textbox",{name:"C3",exact:true}).focus();await page.getByRole("combobox",{name:"Apply borders"}).selectOption("all");await page.getByRole("button",{name:"≡ Center",exact:true}).click();await page.getByRole("button",{name:"Ω Symbols",exact:true}).click();await page.getByRole("button",{name:"Position",exact:true}).click();assert.equal(await page.getByRole("textbox",{name:"C3",exact:true}).inputValue(),"⌖");
-const range=page.getByRole("textbox",{name:"Formatting range"});await range.fill("A4:B5");await page.getByRole("button",{name:"Apply range",exact:true}).click();await page.getByRole("combobox",{name:"Apply borders"}).selectOption("outside");
+(async()=>{
+  await new Promise(r=>server.listen(0,"127.0.0.1",r));
+  let browser;
+  try {
+    browser=await chromium.launch({headless:true});
+    const page=await browser.newPage({
+      viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true
+    });
+    page.setDefaultTimeout(10000);
+    const errors=[];
+    page.on("pageerror",e=>{errors.push(e.message);console.error(e)});
+    const find=(role,name,inElement=page)=>inElement.getByRole(role,{name,exact:true});
+    const button=name=>find("button",name);
+    const tap=async name=>button(name).tap();
+    const cell=ref=>find("textbox",ref);
+    const dialog=page.getByRole("dialog");
+    const action=async name=>find("button",name,dialog).tap();
+    const confirmDelete=async name=>{
+      await action(name);
+      await dialog.waitFor({state:"hidden"});
+    };
+    const borders=mode=>find("combobox","Apply borders").selectOption(mode);
+    const open=async file=>{
+      await page.locator("#picker").setInputFiles("test-output/"+file);
+      await tap("Open");
+    };
+    const exportFile=async filename=>{
+      const pending=page.waitForEvent("download");
+      await tap("Export");
+      await (await pending).saveAs("test-output/"+filename);
+    };
+    async function checkRibbon(){
+      assert(await page.locator(".office-ribbon").evaluate(e=>e.scrollWidth<=e.clientWidth+1),"Ribbon overflow");
+      assert(await page.locator(".office-tool:visible").evaluateAll(buttons=>
+        buttons.every(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().right<=innerWidth)));
+    }
 
-const row2=page.getByRole("button",{name:"Select row 2",exact:true});await row2.click();assert(await row2.evaluate(e=>e.parentElement.classList.contains("office-header-selected")));await page.getByRole("button",{name:"Rows",exact:true}).click();await page.getByRole("button",{name:"Insert above",exact:true}).click();await page.getByRole("dialog").waitFor({state:"hidden"});assert.equal(await page.getByRole("textbox",{name:"B3",exact:true}).inputValue(),"Original");assert.equal(await page.getByRole("textbox",{name:"E4",exact:true}).inputValue(),"=B3");await row2.click();await page.getByRole("button",{name:"Rows",exact:true}).click();page.once("dialog",d=>d.accept());await page.getByRole("dialog").getByRole("button",{name:"Delete rows",exact:true}).click();await page.getByRole("dialog").waitFor({state:"hidden"});assert.equal(await b2.inputValue(),"Original");
-await page.getByRole("button",{name:"Select column C",exact:true}).click();await page.getByRole("button",{name:"Columns",exact:true}).click();await page.getByRole("button",{name:"Insert left",exact:true}).click();await page.getByRole("dialog").waitFor({state:"hidden"});assert.equal(await page.getByRole("textbox",{name:"D3",exact:true}).inputValue(),"⌖");await page.getByRole("button",{name:"Select column C",exact:true}).click();await page.getByRole("button",{name:"Columns",exact:true}).click();page.once("dialog",d=>d.accept());await page.getByRole("dialog").getByRole("button",{name:"Delete columns",exact:true}).click();await page.getByRole("dialog").waitFor({state:"hidden"});assert.equal(await page.getByRole("textbox",{name:"C3",exact:true}).inputValue(),"⌖");
-await page.getByRole("button",{name:"Select column B",exact:true}).click();await page.getByRole("button",{name:"Columns",exact:true}).click();await page.getByRole("spinbutton",{name:"Column width"}).fill("155");await page.getByRole("button",{name:"Apply size",exact:true}).click();await page.getByRole("dialog").waitFor({state:"hidden"});assert(await b2.evaluate(e=>e.parentElement.getBoundingClientRect().width)>135);
-await row2.click();await page.getByRole("button",{name:"Rows",exact:true}).click();await page.getByRole("spinbutton",{name:"Row height"}).fill("36");await page.getByRole("button",{name:"Apply size",exact:true}).click();await page.getByRole("dialog").waitFor({state:"hidden"});assert(await b2.evaluate(e=>e.parentElement.getBoundingClientRect().height)>30);
+    await page.goto("http://127.0.0.1:"+server.address().port);
+    await tap("Datasheets");
+    await open("fixture.xlsx");
+    const b2=cell("B2");
+    await b2.waitFor();
+    assert.equal(await b2.inputValue(),"Original");
+    assert.equal(await b2.evaluate(e=>getComputedStyle(e.parentElement).borderBottomColor),"rgb(218, 23, 23)");
+    assert.equal(await b2.evaluate(e=>getComputedStyle(e.parentElement).borderBottomWidth),"2px");
+    assert.equal(await b2.evaluate(e=>getComputedStyle(e).textAlign),"right");
+    assert.equal(await cell("G3").evaluate(e=>e.parentElement.colSpan),2);
+    for(const width of [320,390]){
+      await page.setViewportSize({width,height:width===320?568:844});
+      for(const group of ["Edit","Range","Format","View"]){await tap(group);await checkRibbon()}
+    }
+    const zoom=find("slider","Document zoom");
+    assert.equal(await zoom.inputValue(),"100");
+    const before=await b2.evaluate(e=>e.parentElement.getBoundingClientRect().width);
+    await zoom.fill("50");
+    assert(await b2.evaluate(e=>e.parentElement.getBoundingClientRect().width)<before*.8);
+    await zoom.fill("100");
 
-assert(await b2.evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=16,"Cell input font must be at least 16px to avoid iOS focus zoom");
-await page.getByRole("textbox",{name:"A7",exact:true}).fill("Merged heading");
-await range.fill("A7:C7");await page.getByRole("button",{name:"Apply range",exact:true}).click();
-await page.getByRole("button",{name:"Merge & Center",exact:true}).click();
-const a7=page.getByRole("textbox",{name:"A7",exact:true});assert.equal(await a7.inputValue(),"Merged heading");assert.equal(await a7.evaluate(e=>e.parentElement.colSpan),3);assert.equal(await a7.evaluate(e=>getComputedStyle(e).textAlign),"center");
-await page.getByRole("button",{name:"Unmerge",exact:true}).click();assert.equal(await a7.evaluate(e=>e.parentElement.colSpan),1);await page.getByRole("textbox",{name:"B7",exact:true}).waitFor();
-await a7.focus();await page.getByRole("button",{name:"Pick range",exact:true}).click();await page.getByRole("textbox",{name:"C7",exact:true}).click();await page.getByRole("button",{name:"Merge & Center",exact:true}).click();assert.equal(await a7.evaluate(e=>e.parentElement.colSpan),3);
+    await tap("Format");
+    await cell("C3").focus();
+    await borders("all");
+    await tap("Center");
+    await tap("Edit");
+    await tap("Symbols");
+    await action("Position");
+    assert.equal(await cell("C3").inputValue(),"⌖");
+    const range=cell("Formatting range");
+    await tap("Range");
+    await range.fill("A4:B5");
+    await tap("Apply range");
+    await tap("Format");
+    await borders("outside");
 
-const sel=page.getByRole("button",{name:"Select",exact:true});await sel.click();assert.equal(await sel.getAttribute("aria-pressed"),"true");
-const pick=ref=>page.getByRole("gridcell",{name:"Select cell "+ref,exact:true});
-await pick("A8").click();await pick("C8").click();await pick("B9").click();assert.equal(await page.locator(".multi-picked").count(),3);
-await pick("C8").click();assert.equal(await page.locator(".multi-picked").count(),2);
-await page.getByRole("combobox",{name:"Apply borders"}).selectOption("all");assert.equal(await page.locator(".multi-picked").count(),2);
-await page.getByRole("button",{name:"≡ Right",exact:true}).click();assert.equal(await page.locator(".multi-picked").count(),2);
-await sel.click();assert.equal(await sel.getAttribute("aria-pressed"),"false");assert.equal(await page.locator(".multi-picked").count(),2);
-await page.getByRole("button",{name:"Clear selection",exact:true}).click();assert.equal(await page.locator(".multi-picked").count(),0);
-await sel.click();await pick("A10").click();await pick("B10").click();await pick("C10").click();await page.getByRole("button",{name:"Merge & Center",exact:true}).click();assert.equal(await page.locator('[data-cell-ref="A10"]').evaluate(e=>e.colSpan),3);await sel.click();
+    // A header should expose the right tools from any tab.
+    const row2=button("Select row 2");
+    await row2.tap();
+    assert.equal(await row2.getAttribute("aria-pressed"),"true");
+    await checkRibbon();
+    await tap("Rows");
+    await action("Insert above");
+    await dialog.waitFor({state:"hidden"});
+    await page.locator('.office-editor:not([inert])').waitFor();
+    assert.equal(await cell("B3").inputValue(),"Original");
+    assert.equal(await cell("E4").inputValue(),"=B3");
+    await row2.tap();
+    await tap("Rows");
+    await action("Delete rows");
+    await confirmDelete("Delete row");
+    assert.equal(await b2.inputValue(),"Original");
 
-await page.getByRole("button",{name:"Clear selection",exact:true}).click();
-await page.getByRole("textbox",{name:"A12",exact:true}).fill("Keep row 12");
-await page.getByRole("textbox",{name:"A14",exact:true}).fill("Keep row 14");
-await sel.click();await page.getByRole("button",{name:"Select row 11",exact:true}).click();await page.getByRole("button",{name:"Select row 13",exact:true}).click();
-assert.equal(await page.locator('[data-office-axis="r"].office-header-selected').count(),2);
-await page.getByRole("button",{name:"Delete rows",exact:true}).click();
-let deletion=page.getByRole("dialog");await deletion.getByRole("button",{name:"Delete rows",exact:true}).click();await deletion.waitFor({state:"hidden"});
-assert.equal(await page.getByRole("textbox",{name:"A11",exact:true}).inputValue(),"Keep row 12");assert.equal(await page.getByRole("textbox",{name:"A12",exact:true}).inputValue(),"Keep row 14");
-await page.getByRole("textbox",{name:"J1",exact:true}).fill("Keep J");await page.getByRole("textbox",{name:"L1",exact:true}).fill("Keep L");
-await sel.click();await page.getByRole("button",{name:"Select column I",exact:true}).click();await page.getByRole("button",{name:"Select column K",exact:true}).click();
-await page.getByRole("button",{name:"Delete columns",exact:true}).click();deletion=page.getByRole("dialog");await deletion.getByRole("button",{name:"Delete columns",exact:true}).click();await deletion.waitFor({state:"hidden"});assert.equal(await page.getByRole("textbox",{name:"I1",exact:true}).inputValue(),"Keep J");assert.equal(await page.getByRole("textbox",{name:"J1",exact:true}).inputValue(),"Keep L");
-await page.getByRole("button",{name:"Save",exact:true}).click();await page.getByText("Saved in workspace",{exact:true}).waitFor();const downloadPromise=page.waitForEvent("download");await page.getByRole("button",{name:"Export",exact:true}).click();const dl=await downloadPromise;await dl.saveAs("test-output/edited.xlsx");assert.deepEqual(errors,[]);console.log("Mobile browser editor test passed");}finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+    await tap("Select column C");
+    await tap("Insert left");
+    await page.locator('.office-editor:not([inert])').waitFor();
+    assert.equal(await cell("D3").inputValue(),"⌖");
+    await tap("Select column C");
+    await tap("Columns");
+    await action("Delete columns");
+    await confirmDelete("Delete column");
+    assert.equal(await cell("C3").inputValue(),"⌖");
+
+    await tap("Select column B");
+    await tap("Columns");
+    await find("spinbutton","Column width").fill("155");
+    await action("Apply size");
+    assert(await b2.evaluate(e=>e.parentElement.getBoundingClientRect().width)>135);
+    await row2.tap();
+    await tap("Rows");
+    await find("spinbutton","Row height").fill("36");
+    await action("Apply size");
+    assert(await b2.evaluate(e=>e.parentElement.getBoundingClientRect().height)>30);
+    assert(await b2.evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=16,"iOS focus font");
+    const a7=cell("A7");
+    await a7.fill("Merged heading");
+    await tap("Range");
+    await range.fill("A7:C7");
+    await tap("Apply range");
+    await tap("Merge & Center");
+    assert.equal(await a7.inputValue(),"Merged heading");
+    assert.equal(await a7.evaluate(e=>e.parentElement.colSpan),3);
+    assert.equal(await a7.evaluate(e=>getComputedStyle(e).textAlign),"center");
+    await tap("Unmerge");
+    assert.equal(await a7.evaluate(e=>e.parentElement.colSpan),1);
+    await cell("B7").waitFor();
+    await a7.focus();
+    await tap("Pick range");
+    await cell("C7").tap();
+    await tap("Merge & Center");
+    assert.equal(await a7.evaluate(e=>e.parentElement.colSpan),3);
+
+    await tap("Select");
+    assert.equal(await button("Done").getAttribute("aria-pressed"),"true");
+    const pick=ref=>find("gridcell","Select cell "+ref).tap();
+    await pick("A8");await pick("C8");await pick("B9");
+    assert.equal(await page.locator(".multi-picked").count(),3);
+    await pick("C8");
+    assert.equal(await page.locator(".multi-picked").count(),2);
+    await tap("Format");
+    await borders("all");
+    assert.equal(await page.locator(".multi-picked").count(),2);
+    await tap("Right");
+    assert.equal(await page.locator(".multi-picked").count(),2);
+    await tap("Done");
+    assert.equal(await button("Select").getAttribute("aria-pressed"),"false");
+    assert.equal(await page.locator(".multi-picked").count(),2);
+    await tap("Clear selection");
+    assert.equal(await page.locator(".multi-picked").count(),0);
+    await tap("Select");await pick("A10");await pick("B10");await pick("C10");
+    await tap("Range");
+    await tap("Merge & Center");
+    assert.equal(await page.locator('[data-cell-ref="A10"]').evaluate(e=>e.colSpan),3);
+    await tap("Done");
+    await tap("Clear selection");
+
+    await cell("A12").fill("Keep row 12");
+    await cell("A14").fill("Keep row 14");
+    await tap("Select row 11");await tap("Select");await tap("Select row 13");
+    assert.equal(await page.locator('[data-office-axis="r"].office-header-selected').count(),2);
+    assert(await button("Insert above").isDisabled());
+    await tap("Delete rows");
+    assert.match(await dialog.innerText(),/11, 13/);
+    assert.match(await dialog.innerText(),/shift up/);
+    await action("Cancel");
+    assert.equal(await cell("A12").inputValue(),"Keep row 12");
+    await tap("Delete rows");await confirmDelete("Delete rows");
+    assert.equal(await cell("A11").inputValue(),"Keep row 12");
+    assert.equal(await cell("A12").inputValue(),"Keep row 14");
+    await tap("Undo deletion");
+    assert.equal(await cell("A11").inputValue(),"");
+    assert.equal(await cell("A12").inputValue(),"Keep row 12");
+    await tap("Select");await tap("Select row 11");await tap("Select row 13");
+    await tap("Done");await tap("Rows");await action("Delete rows");await confirmDelete("Delete rows");
+    assert.equal(await cell("A11").inputValue(),"Keep row 12");
+
+    await cell("J1").fill("Keep J");await cell("L1").fill("Keep L");
+    await tap("Select");await tap("Select column I");await tap("Select column K");
+    await tap("Delete columns");
+    assert.match(await dialog.innerText(),/shift left/);
+    await confirmDelete("Delete columns");
+    assert.equal(await cell("I1").inputValue(),"Keep J");
+    assert.equal(await cell("J1").inputValue(),"Keep L");
+    assert.equal(await page.locator(".range-selected").count(),0);
+    await cell("A13").fill("Discard");
+    await tap("Clear contents");
+    assert.equal(await cell("A13").inputValue(),"");
+    assert.equal(await cell("A12").inputValue(),"Keep row 14");
+    await tap("Save");
+    await page.getByText("Saved in workspace",{exact:true}).waitFor();
+    await exportFile("edited.xlsx");
+
+    await tap("‹ Library");
+    await tap("Bubble Drawings");
+    await open("slides.pptx");
+    await button("Text box").waitFor();
+    await checkRibbon();
+    assert(await button("Delete object").isDisabled());
+    await tap("Text box");
+    assert(await button("Delete object").isEnabled());
+    await cell("Text 1").fill("Diameter");
+    await tap("Text");await tap("Center");await tap("Symbols");await action("Diameter");
+    assert.equal(await cell("Text 1").inputValue(),"Diameter⌀");
+    await tap("Slide");await tap("Next");await tap("Previous");
+    assert(await button("Delete object").isDisabled());
+    await tap("Select object 1");
+    assert.equal(await cell("Text 1").inputValue(),"Diameter⌀");
+    await exportFile("edited.pptx");
+    assert.deepEqual(errors,[]);
+    console.log("Mobile browser editor tests passed");
+  } finally {
+    if(browser)await browser.close();
+    server.close();
+  }
+})().catch(e=>{console.error(e);process.exitCode=1});
