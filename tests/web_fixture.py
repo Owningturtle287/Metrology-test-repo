@@ -20,6 +20,10 @@ if len(sys.argv) > 1:
     assert ws.column_dimensions["B"].width > 20
     assert ws.row_dimensions[2].height > 20
     assert "$A$1:$H$10" in ws.print_area
+    assert "A7:C7" in [str(r) for r in ws.merged_cells.ranges]
+    assert "G3:H4" in [str(r) for r in ws.merged_cells.ranges]
+    assert ws["A7"].value == "Merged heading"
+    assert ws["A7"].alignment.horizontal == "center"
     print("Verified saved Office file with openpyxl")
 else:
     wb = Workbook()
