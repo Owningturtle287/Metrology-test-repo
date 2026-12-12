@@ -74,7 +74,7 @@ class Session{
  else if(value!==""&&/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value)&&Number.isFinite(Number(value))&&!/^[-+]?0\d/.test(value)){insert(makeText(d,SS,"v",String(Number(value))))}
  else if(value!==""){c.setAttribute("t","inlineStr");const inline=create(d,SS,"is"),t=makeText(d,SS,"t",value.startsWith("'")?value.slice(1):value);t.setAttributeNS(XML,"xml:space","preserve");inline.append(t);insert(inline)}
  const dimension=first(d.documentElement,"dimension");if(dimension){const refs=attr(dimension,"ref").split(":");const a=parseRef(refs[0]),b=parseRef(refs[1]||refs[0]);if(a&&b){const minR=Math.min(a.r,pos.r),minC=Math.min(a.c,pos.c),maxR=Math.max(b.r,pos.r),maxC=Math.max(b.c,pos.c);dimension.setAttribute("ref",colName(minC)+(minR+1)+":"+colName(maxC)+(maxR+1))}}
- this.mark(this.sheet.path,d);this.recalculate();if(ref===this.selected)this.updateTools();return true}
+ this.mark(this.sheet.path,d);this.recalculate();if(ref===this.selected)this.updateSymbolButton();return true}
  recalculate(){let calc=first(this.book.documentElement,"calcPr");if(!calc){calc=create(this.book,SS,"calcPr");const after=Array.from(this.book.documentElement.children).find(x=>["oleSize","customWorkbookViews","pivotCaches","smartTagPr","smartTagTypes","webPublishing","fileRecoveryPr","webPublishObjects","extLst"].includes(x.localName));this.book.documentElement.insertBefore(calc,after||null)}calc.setAttribute("fullCalcOnLoad","1");calc.setAttribute("forceFullCalc","1");this.mark(this.bookPath,this.book)}
  updateCell(ref){const input=this.cellInputs?.get(ref);if(input)input.value=this.readCell(ref).value}
  pointString(p){return colName(p.c)+(p.r+1)}
@@ -675,18 +675,25 @@ class Session{
   view.append(this.toolRow(...this.pageButtons),this.zoomBar());
   this.ribbon({Edit:edit,Range:range,Format:format,View:view},this.selectToggle);
  }
+ // Committing a cell can run during the tap on Select. Keep the rest of
+ // the ribbon stable until that tap has been delivered.
+ updateSymbolButton(){
+  const cell=this.readCell(this.selected);
+  this.symbolButton.disabled=!!(this.multiMode||this.multiCells.size||this.range||cell.locked||cell.value.startsWith("="));
+ }
  updateTools(){
   const h=this.headerSelection,multi=this.multiCells.size,active=this.multiMode||multi;
   const protectedSheet=!!first(this.sheetDoc.documentElement,"sheetProtection");
   const none=this.multiMode&&!multi&&!h;
   this.selectToggle.setAttribute("aria-pressed",String(this.multiMode));
-  this.selectToggle.textContent=this.multiMode?"Done":"Select";
+  const toggleLabel=this.multiMode?"Done":"Select";
+  if(this.selectToggle.textContent!==toggleLabel)this.selectToggle.textContent=toggleLabel;
   this.cellTools.hidden=!!h;this.axisTools.hidden=!h;
   this.formulaBar.hidden=!!(h||active||this.rangeAnchor||this.range);
   this.selectionBar.hidden=!this.formulaBar.hidden;
   this.rowButton.disabled=this.columnButton.disabled=!!none||protectedSheet;
   const cell=this.readCell(this.selected);
-  this.symbolButton.disabled=!!(active||this.range||cell.locked||cell.value.startsWith("="));
+  this.updateSymbolButton();
   this.clearButton.disabled=!!none||protectedSheet;
   this.mergeButton.disabled=this.unmergeButton.disabled=!!(none||h||protectedSheet);
   this.formula.readOnly=cell.locked||this.formulaBar.hidden;
@@ -747,7 +754,7 @@ class Session{
  const layout=el("div","office-ppt-layout");this.slideList=el("div","office-slides");this.stage=el("div","office-stage");this.inspector=el("div","office-inspector");layout.append(this.slideList,this.stage,this.inspector);this.root.append(layout);this.status("Presentation editor");this.observer=new ResizeObserver(()=>this.drawSlide().catch(e=>notice(e.message)));this.observer.observe(this.stage);this.cleanup.push(()=>this.observer.disconnect());await this.switchSlide(0)
  }
  async slideDoc(i){const path=this.slides[i].path;if(!this.slideDocs.has(path))this.slideDocs.set(path,await readXml(this.zip,path));return this.slideDocs.get(path)}
- async switchSlide(i){if(i<0||i>=this.slides.length)return;this.flush();const token=(this.slideToken||0)+1;this.slideToken=token;const d=await this.slideDoc(i);const path=this.slides[i].path;const rel=this.slideRels.get(path)||await relations(this.zip,path);if(token!==this.slideToken)return;this.slideRels.set(path,rel);this.slideIndex=i;this.slidePath=path;this.slideDocument=d;this.slideTree=descendants(d,"spTree")[0];if(!this.slideTree)throw Error("Unsupported slide structure.");this.selectedShape=null;this.showTools("Slide");this.prev.disabled=i===0;this.next.disabled=i===this.slides.length-1;await this.drawSlide();this.drawInspector();await this.drawSlideList();this.status("Slide "+(i+1)+" of "+this.slides.length,"Select an object to edit")}
+ async switchSlide(i){if(i<0||i>=this.slides.length)return;this.flush();const token=(this.slideToken||0)+1;this.slideToken=token;const d=await this.slideDoc(i);const path=this.slides[i].path;const rel=this.slideRels.get(path)||await relations(this.zip,path);if(token!==this.slideToken)return;this.slideRels.set(path,rel);this.slideIndex=i;this.slidePath=path;this.slideDocument=d;this.slideTree=descendants(d,"spTree")[0];if(!this.slideTree)throw Error("Unsupported slide structure.");this.selectedShape=null;this.showTools("Slide");this.prev.disabled=i===0;this.next.disabled=i===this.slides.length-1;await this.drawSlide();this.drawInspector();await this.drawSlideList()}
  shapes(){return Array.from(this.slideTree?.children||[]).filter(n=>["sp","pic","cxnSp","graphicFrame","grpSp"].includes(n.localName))}
  transform(shape){return first(first(shape,"spPr"),"xfrm")||first(shape,"xfrm")||first(first(shape,"grpSpPr"),"xfrm")}
  geometry(shape,i){const x=this.transform(shape),off=first(x,"off"),ext=first(x,"ext");return {x:num(off,"x",this.slideW*.1),y:num(off,"y",this.slideH*(.1+(i%5)*.16)),w:num(ext,"cx",this.slideW*.8)||this.slideW*.8,h:num(ext,"cy",this.slideH*.14)||this.slideH*.14,rot:num(x,"rot")/60000,actual:!!(off&&ext)}}
@@ -761,7 +768,11 @@ class Session{
  else if(s.localName==="sp"){const tx=first(s,"txBody");for(const para of children(tx,"p")){const p=el("p");const pp=first(para,"pPr");const align=attr(pp,"algn");p.style.textAlign=align==="ctr"?"center":align==="r"?"right":"left";for(const run of Array.from(para.children)){if(run.localName==="br"){p.append(document.createElement("br"));continue}if(!["r","fld"].includes(run.localName))continue;const t=first(run,"t");if(!t)continue;const span=el("span","",t.textContent),rp=first(run,"rPr");const pt=num(rp,"sz",num(first(pp,"defRPr"),"sz",2400))/100;span.style.fontSize=Math.max(5,pt*12700*scale)+"px";if(attr(rp,"b")==="1")span.style.fontWeight="bold";if(attr(rp,"i")==="1")span.style.fontStyle="italic";span.style.color=this.color(first(rp,"solidFill"),"#25374a");p.append(span)}shape.append(p)}if(!tx&&!fill)shape.style.background="#d9e5f1"}
  else{shape.style.background="#edf2f7";shape.textContent=s.localName==="grpSp"?"Grouped objects":s.localName==="graphicFrame"?"Table / chart":"Line / connector";shape.style.fontSize="10px"}
  canvas.append(shape)}if(drawToken===this.drawToken&&this.root.isConnected)this.stage.replaceChildren(canvas)}
- drawInspector(){const panel=this.inspector;panel.replaceChildren(el("h3","","Object properties"));const s=this.selectedShape;
+ slideStatus(){
+  const i=this.shapes().indexOf(this.selectedShape);
+  this.status("Slide "+(this.slideIndex+1)+" of "+this.slides.length,i===-1?"Select an object to edit":"Object "+(i+1)+" selected");
+ }
+ drawInspector(){this.slideStatus();const panel=this.inspector;panel.replaceChildren(el("h3","","Object properties"));const s=this.selectedShape;
  this.deleteObject.disabled=!s;
  this.textSymbols.disabled=!descendants(first(s,"txBody"),"t").some(t=>t.parentElement?.localName==="r");
  const paragraphs=children(first(s,"txBody"),"p");

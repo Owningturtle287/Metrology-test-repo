@@ -192,14 +192,19 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     await tap("Done");await tap("More");await action("Delete rows");await confirmDelete("Delete rows");
     assert.equal(await cell("A11").inputValue(),"Keep row 12");
 
+    await cell("L1").scrollIntoViewIfNeeded();
     await cell("J1").fill("Keep J");await cell("L1").fill("Keep L");
-    await tap("Select");await tap("Select column I");await tap("Select column K");
+    await tap("Select");
+    await button("Done").waitFor();
+    await tap("Select column I");await tap("Select column K");
+    assert.equal(await page.locator('[data-office-axis="c"].office-header-selected').count(),2);
     await tap("Delete columns");
     assert.match(await dialog.innerText(),/shift left/);
     await confirmDelete("Delete columns");
     assert.equal(await cell("I1").inputValue(),"Keep J");
     assert.equal(await cell("J1").inputValue(),"Keep L");
     assert.equal(await page.locator(".range-selected").count(),0);
+    await cell("A13").scrollIntoViewIfNeeded();
     await cell("A13").fill("Discard");
     await tap("Clear contents");
     assert.equal(await cell("A13").inputValue(),"");
