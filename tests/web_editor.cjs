@@ -1,4 +1,5 @@
-const {chromium}=require("playwright");
+const engine=process.env.BROWSER||"chromium";
+const driver=require("playwright")[engine];
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=path.resolve("web");
 const mime={".html":"text/html",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2",".webmanifest":"application/manifest+json"};
@@ -7,13 +8,14 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
   await new Promise(r=>server.listen(0,"127.0.0.1",r));
   let browser;
   try {
-    browser=await chromium.launch({headless:true});
+    browser=await driver.launch({headless:true});
     const page=await browser.newPage({
       viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true
     });
     page.setDefaultTimeout(10000);
     const errors=[];
     page.on("pageerror",e=>{errors.push(e.message);console.error(e)});
+    const preview=name=>page.screenshot({path:"test-output/"+engine+"-"+name+".png"});
     const find=(role,name,inElement=page)=>inElement.getByRole(role,{name,exact:true});
     const button=name=>find("button",name);
     const tap=async name=>button(name).tap();
@@ -52,7 +54,11 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     assert.equal(await cell("G3").evaluate(e=>e.parentElement.colSpan),2);
     for(const width of [320,390]){
       await page.setViewportSize({width,height:width===320?568:844});
-      for(const group of ["Edit","Range","Format","View"]){await tap(group);await checkRibbon()}
+      for(const group of ["Edit","Range","Format","View"]){
+        await tap(group);
+        await checkRibbon();
+        if(width===390)await preview(group);
+      }
     }
     const zoom=find("slider","Document zoom");
     assert.equal(await zoom.inputValue(),"100");
@@ -81,6 +87,7 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     await row2.tap();
     assert.equal(await row2.getAttribute("aria-pressed"),"true");
     await checkRibbon();
+    await preview("Header");
     await tap("Rows");
     await action("Insert above");
     await dialog.waitFor({state:"hidden"});
@@ -164,6 +171,7 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     await tap("Delete rows");
     assert.match(await dialog.innerText(),/11, 13/);
     assert.match(await dialog.innerText(),/shift up/);
+    await preview("Delete");
     await action("Cancel");
     assert.equal(await cell("A12").inputValue(),"Keep row 12");
     await tap("Delete rows");await confirmDelete("Delete rows");
@@ -207,6 +215,7 @@ const server=http.createServer((req,res)=>{const p=path.resolve(root,"."+new URL
     assert(await button("Delete object").isDisabled());
     await tap("Select object 1");
     assert.equal(await cell("Text 1").inputValue(),"Diameter⌀");
+    await preview("Slide");
     await exportFile("edited.pptx");
     assert.deepEqual(errors,[]);
     console.log("Mobile browser editor tests passed");
