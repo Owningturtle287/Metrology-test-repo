@@ -53,6 +53,28 @@ if len(sys.argv) > 1:
     assert "D11:D12" in [str(r) for r in ws.merged_cells.ranges]
     assert ws.row_dimensions[12].height == 44
     assert ws.column_dimensions["J"].width == 24
+    # Only column widths should change in untouched template copies, including
+    # the copy created offline. Compare all other Office parts byte for byte.
+    template = Path("web/templates/Metrology Datasheet-template.xlsx")
+    sheet_path = "xl/worksheets/sheet1.xml"
+    widths = {"1": "14", "2": "19", "4": "9", "5": "11"}
+    with ZipFile(template) as source:
+        expected = ET.fromstring(source.read(sheet_path))
+        for col in expected.findall(".//{*}col"):
+            if col.get("min") in widths:
+                col.set("width", widths[col.get("min")])
+        for name in ["fresh.xlsx", "second.xlsx"]:
+            with ZipFile(root / name) as copy:
+                assert set(source.namelist()) == set(copy.namelist())
+                for part in source.namelist():
+                    if part == sheet_path:
+                        actual = ET.fromstring(copy.read(part))
+                        assert ET.tostring(actual) == ET.tostring(expected), name
+                    else:
+                        assert source.read(part) == copy.read(part), part
+            sheet = load_workbook(root / name).active
+            assert [sheet.column_dimensions[c].width for c in "ABDE"] == [14, 19, 9, 11]
+    print("Verified template copy widths and unchanged workbook contents")
     with ZipFile(root / "edited.pptx") as archive:
         slide = ET.fromstring(archive.read("ppt/slides/slide1.xml"))
         assert slide.find(".//{*}t").text == "Diameter⌀"
